@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Schackträning">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0e1a24">
+<title>Schackträning</title>
+<link rel="apple-touch-icon" id="icon">
+<style>
+:root{--bg:#0e1a24;--card:#16262f;--tx:#e8eef0;--mut:#8ea4ad;--acc:#8fd0e8;--ok:#7fd49a;--bad:#f08a7e;--l:#d9e2dc;--d:#5f8277;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 10px)}
+h1{font:600 2.3rem/1.1 ui-serif,"New York",Georgia,serif;margin:0 0 .6rem;letter-spacing:-.01em}
+p{margin:.3rem 0}.mut{color:var(--mut);font-size:.9rem}
+button,.btn{font:inherit;border:0;border-radius:10px;padding:.85rem 1rem;min-height:48px;color:var(--tx);background:#243942;width:100%;text-align:center;text-decoration:none;display:block}
+button.pri{background:var(--acc);color:#07202b;font-weight:600}
+button:disabled{opacity:.4}
+.lnk{background:none;color:var(--mut);width:auto;min-height:40px;padding:.4rem .2rem;display:inline-block;font-size:.9rem}
+#home{display:flex;flex-direction:column;justify-content:center;height:100%;gap:.9rem;padding-bottom:12vh}
+#play{display:none;flex-direction:column;height:100%;gap:8px}
+#top{display:flex;align-items:center;justify-content:space-between;padding-top:6px}
+#board{--s:min(calc(100vw - 24px),496px,calc(100dvh - 330px));width:var(--s);height:var(--s);min-width:260px;min-height:260px;display:grid;grid-template-columns:repeat(8,1fr);margin:0 auto;border-radius:6px;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.sq{display:flex;align-items:center;justify-content:center;line-height:1;font-size:calc(var(--s)/8*.8)}
+.sq.l{background-color:var(--l)}.sq.d{background-color:var(--d)}
+.sq.w{color:#fff;text-shadow:0 0 2px #000,0 1px 1px #000,0 0 1px #000}
+.sq.b{color:#14181b;text-shadow:0 0 1px rgba(255,255,255,.55)}
+.sq.sel{background-image:linear-gradient(rgba(143,208,232,.7),rgba(143,208,232,.7))}
+.sq.dot{background-image:radial-gradient(rgba(14,26,36,.38) 20%,transparent 22%)}
+.sq.cap{box-shadow:inset 0 0 0 4px rgba(14,26,36,.38)}
+.sq.okm{background-image:linear-gradient(rgba(127,212,154,.65),rgba(127,212,154,.65))}
+.sq.badm{background-image:linear-gradient(rgba(240,138,126,.7),rgba(240,138,126,.7))}
+.sq.bestm{background-image:linear-gradient(rgba(143,208,232,.6),rgba(143,208,232,.6))}
+#panel{background:var(--card);border-radius:12px;padding:12px 14px;flex:1;overflow:auto}
+#panel h2{font:600 1.25rem/1.2 ui-serif,"New York",Georgia,serif;margin:0 0 .2rem}
+#panel.ok h2{color:var(--ok)}#panel.bad h2{color:var(--bad)}
+.row{display:flex;gap:.7rem;align-items:baseline;padding:.2rem 0}
+.row b{color:var(--mut);width:1.2rem;font-weight:500}.row span{font-weight:600;min-width:3.6rem}.row i{font-style:normal;color:var(--mut);font-variant-numeric:tabular-nums}
+.row.me span,.row.me i{color:var(--acc)}.row em{font-style:normal;color:var(--acc);font-size:.85rem}
+.btns{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:.7rem}
+.btns button{width:auto}.btns .pri{grid-column:1/-1}
+.btns .btn{grid-column:1/-1;background:none;color:var(--mut);min-height:36px;padding:.3rem;font-size:.9rem}
+</style>
+</head>
+<body>
+<section id="home">
+  <h1>Schackträning</h1>
+  <p id="sub" class="mut">Läser dina blunders…</p>
+  <button class="pri" id="go" disabled>Lär dig av dina misstag</button>
+  <div><button class="lnk" id="reset">Nollställ framsteg</button></div>
+</section>
+<section id="play">
+  <div id="top"><button class="lnk" id="back">‹ Start</button><span class="mut" id="cnt"></span></div>
+  <p id="info" class="mut" style="margin:0"></p>
+  <div id="board"></div>
+  <div id="panel"></div>
+</section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const G={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟\uFE0E'};
+const store={get(){try{return JSON.parse(localStorage.getItem('prog')||'{}')}catch(e){return{}}},set(v){try{localStorage.setItem('prog',JSON.stringify(v))}catch(e){}}};
+const pawns=cp=>Math.abs(cp)>=1000?(cp>0?'+':'−')+'10+':(cp>0?'+':cp<0?'−':'')+(Math.abs(cp)/100).toFixed(2);
+let puzzles=[],queue=[],cur,game,sel,answered,flip,hl={},stamp='';
+
+// Hemskärmsikon ritas upp som PNG
+(()=>{const c=document.createElement('canvas');c.width=c.height=180;const x=c.getContext('2d');
+x.fillStyle='#0e1a24';x.fillRect(0,0,180,180);x.fillStyle='#8fd0e8';x.font='120px serif';x.textAlign='center';x.textBaseline='middle';x.fillText('♞\uFE0E',90,98);
+$('#icon').href=c.toDataURL('image/png')})();
+
+function home(){
+  $('#play').style.display='none';$('#home').style.display='flex';
+  const done=puzzles.filter(p=>store.get()[p.id]).length;
+  $('#go').disabled=!puzzles.length;
+  $('#sub').textContent=puzzles.length
+    ?`Jag hittade ${puzzles.length} blunders i dina senaste partier. Du har klarat ${done} av dem.`+(stamp?` Uppdaterad ${stamp}.`:'')
+    :'Inga blunders hittades ännu. Kör analysen under Actions på GitHub och ladda om sidan.';
+}
+function buildQueue(){
+  const pr=store.get();let pool=puzzles.filter(p=>!pr[p.id]);
+  if(!pool.length)pool=puzzles.slice();
+  queue=pool.sort(()=>Math.random()-.5);
+}
+function next(){if(!queue.length)buildQueue();cur=queue.shift();load()}
+function load(){
+  game=new Chess(cur.fen);flip=cur.color==='black';sel=null;answered=false;hl={};
+  $('#home').style.display='none';$('#play').style.display='flex';
+  $('#info').innerHTML=`Du spelar ${cur.color==='white'?'vit':'svart'}, drag ${cur.move_number}, mot ${esc(cur.game.opponent)} (${esc(cur.game.date)}).`;
+  $('#cnt').textContent=`${queue.length} kvar`;
+  const p=$('#panel');p.className='';p.innerHTML='<h2>Din tur</h2><p class="mut">Här blundrade du i partiet. Hitta ett av motorns tre bästa drag. Tryck på en pjäs och sedan på rutan den ska till.</p>';
+  draw();
+}
+function draw(){
+  const b=$('#board');b.innerHTML='';
+  const dests=new Set(sel?game.moves({square:sel,verbose:true}).map(m=>m.to):[]);
+  for(let r=0;r<8;r++)for(let f=0;f<8;f++){
+    const file=flip?7-f:f,rank=flip?r:7-r,sq='abcdefgh'[file]+(rank+1);
+    const d=document.createElement('div');d.className='sq '+((file+rank)%2?'l':'d');d.dataset.sq=sq;
+    const p=game.get(sq);
+    if(p){d.textContent=G[p.type];d.classList.add(p.color)}
+    if(sq===sel)d.classList.add('sel');
+    if(dests.has(sq))d.classList.add(p?'cap':'dot');
+    if(hl[sq])d.classList.add(hl[sq]);
+    b.appendChild(d);
+  }
+}
+$('#board').addEventListener('click',e=>{
+  const el=e.target.closest('.sq');if(!el||answered)return;
+  const sq=el.dataset.sq;
+  if(sel){const m=game.moves({square:sel,verbose:true}).find(m=>m.to===sq);if(m)return answer(m)}
+  const p=game.get(sq);sel=(p&&p.color===game.turn()&&sq!==sel)?sq:null;draw();
+});
+function answer(m){
+  answered=true;sel=null;
+  game.move({from:m.from,to:m.to,promotion:m.promotion});
+  const uci=m.from+m.to+(m.promotion||''),t=cur.top3,i=t.findIndex(x=>x.uci===uci);
+  const loss=i>=0?cur.best_cp-t[i].cp:null,ok=i>=0&&loss<=100;
+  let head,sub;
+  if(ok){head='Bra drag!';sub=`Ett av motorns tre bästa (nummer ${i+1}), ${loss<=10?'i praktiken lika bra som bäst':loss<=40?'nästan lika bra som bäst':'okej men inte det bästa'}.`}
+  else if(i>=0){head='Topp 3, men svagt';sub=`Motorns val nummer ${i+1}, men du tappar ${(loss/100).toFixed(1)} bönder jämfört med bäst.`}
+  else{const w=t[t.length-1];head='Inte ett av de tre bästa';
+    sub=uci===cur.played.uci?'Det är samma drag som du spelade i partiet.':`Sämre än motorns tredje val, ${esc(w.san)} (${pawns(w.cp)}).`}
+  const st=store.get();if(ok){st[cur.id]=1;store.set(st)}
+  hl={};const bst=t[0];hl[bst.uci.slice(0,2)]=hl[bst.uci.slice(2,4)]='bestm';
+  hl[m.from]=hl[m.to]=ok?'okm':'badm';if(uci===bst.uci)hl[m.from]=hl[m.to]='okm';
+  const rows=t.map((x,k)=>`<div class="row${x.uci===uci?' me':''}"><b>${k+1}</b><span>${esc(x.san)}</span><i>${pawns(x.cp)}</i>${x.uci===uci?'<em>ditt drag</em>':''}</div>`).join('');
+  const p=$('#panel');p.className=ok?'ok':'bad';
+  p.innerHTML=`<h2>${head}</h2><p>${sub}</p>${rows}
+  <p class="mut" style="margin-top:.5rem">I partiet spelade du ${esc(cur.played.san)} (${pawns(cur.played.cp)}) och tappade ${(cur.loss_cp/100).toFixed(1)} bönder.</p>
+  <div class="btns"><button class="pri" id="nx">Nästa position</button><button id="rt">Försök igen</button><a class="btn" href="${esc(cur.game.url)}" target="_blank" rel="noopener">Partiet på chess.com</a></div>`;
+  $('#nx').onclick=next;$('#rt').onclick=load;
+  draw();
+}
+$('#go').onclick=()=>{buildQueue();next()};
+$('#back').onclick=home;
+$('#reset').onclick=()=>{if(confirm('Nollställa alla framsteg?')){store.set({});home()}};
+fetch('puzzles.json?'+Date.now()).then(r=>r.ok?r.json():Promise.reject()).then(d=>{
+  puzzles=d.puzzles||[];stamp=(d.generated_at||'').slice(0,10);home();
+}).catch(()=>{$('#sub').textContent='Kunde inte läsa puzzles.json. Kör analysen på GitHub först.'});
+</script>
+</body>
+</html>
