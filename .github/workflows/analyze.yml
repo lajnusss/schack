@@ -1,0 +1,47 @@
+name: Analysera partier
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: analyze
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installera Stockfish och python-chess
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y stockfish
+          pip install chess
+
+      - name: Analysera partier
+        env:
+          CHESS_USERNAME: ${{ vars.CHESS_USERNAME }}
+          MONTHS_BACK: ${{ vars.MONTHS_BACK }}
+          TIME_CLASSES: ${{ vars.TIME_CLASSES }}
+          BLUNDER_CP: ${{ vars.BLUNDER_CP }}
+        run: python analyze.py
+
+      - name: Spara resultat i repot
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add puzzles.json analyzed.json || true
+          git diff --cached --quiet || git commit -m "Uppdatera blunders"
+          git push
